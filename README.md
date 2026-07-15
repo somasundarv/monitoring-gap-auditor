@@ -7,9 +7,10 @@ exports; get a ranked, defensible gap report.
 ```bash
 pip install -e .
 
-# build the org dir from what you actually have…
-gap-auditor pull-grafana --url https://grafana.example.com --token $GRAFANA_TOKEN --org-dir ./acme
-gap-auditor import-incidents --csv pagerduty-export.csv --org-dir ./acme
+# build the org dir entirely from live APIs…
+gap-auditor pull-grafana --url https://grafana.example.com --token $GRAFANA_TOKEN --org-dir ./acme   # dashboards + alert rules
+gap-auditor pull-pagerduty --token $PAGERDUTY_TOKEN --org-dir ./acme                                  # incident history
+# (or from a CSV export: gap-auditor import-incidents --csv pagerduty-export.csv --org-dir ./acme)
 
 # …then audit (markdown + HTML for execs + JSON for the next run's baseline)
 gap-auditor audit --org-dir ./acme --out report.md --html report.html --json findings.json
