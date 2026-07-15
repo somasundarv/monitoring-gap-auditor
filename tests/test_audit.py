@@ -244,21 +244,57 @@ def test_csv_importer_maps_loose_columns(tmp_path):
     assert incidents[1].detected_by == "unknown"  # honest default, never guessed
 
 
-def test_grafana_pull_writes_dashboard_files(tmp_path, monkeypatch):
+def test_grafana_pull_writes_dashboards_and_alert_rules(tmp_path, monkeypatch):
     from gap_auditor import grafana
 
     payloads = {
         "/api/search?type=dash-db": [{"uid": "abc", "title": "Checkout"}],
         "/api/dashboards/uid/abc": {"dashboard": {"title": "Checkout", "panels": []}},
+        "/api/v1/provisioning/alert-rules": [
+            {
+                "title": "CheckoutHighErrorRate",
+                "labels": {"service": "checkout-service", "severity": "critical"},
+                "data": [{"model": {"expr": 'rate(http_requests_total{code=~"5.."}[5m]) > 0.05'}}],
+            }
+        ],
     }
 
     def fake_get(base_url, path, token):
         assert token == "tkn"
         return payloads[path]
 
-    monkeypatch.setattr(grafana, "_get", fake_get)
+    monkeypatch.setattr(grafana, "_grafana_get", fake_get)
     written = grafana.pull_dashboards("https://g.example.com", "tkn", tmp_path)
+    rule_count = grafana.pull_alert_rules("https://g.example.com", "tkn", tmp_path)
 
     assert written == ["abc.json"]
-    assert (tmp_path / "dashboards" / "abc.json").exists()
+    assert rule_count == 1
+    rules = load_alert_rules(tmp_path)
+    assert rules[0].service == "checkout" and "errors" in rules[0].signals
     assert load_dashboards(tmp_path) == []  # empty panels parse cleanly
+
+
+def test_pagerduty_pull_writes_honest_unknown_detection(tmp_path, monkeypatch):
+    from gap_auditor import grafana
+
+    def fake_get(base_url, path, headers):
+        assert "Token token=pd" in headers["Authorization"]
+        return {
+            "incidents": [
+                {
+                    "incident_number": 42,
+                    "title": "Payments provider timeouts",
+                    "service": {"summary": "payments-service"},
+                    "description": "Cascading provider timeouts.",
+                },
+                {"title": "orphan without service", "service": {}},
+            ]
+        }
+
+    monkeypatch.setattr(grafana, "_get", fake_get)
+    count = grafana.pull_pagerduty_incidents("pd", tmp_path)
+    incidents = load_incidents(tmp_path)
+
+    assert count == 1  # serviceless entry skipped
+    assert incidents[0].service == "payments"
+    assert incidents[0].detected_by == "unknown"  # PD doesn't know; neither do we

@@ -80,13 +80,30 @@ def audit(
 @main.command("pull-grafana")
 @click.option("--url", required=True, help="Grafana base URL, e.g. https://grafana.example.com")
 @click.option("--token", required=True, envvar="GRAFANA_TOKEN", help="Grafana service-account token (or GRAFANA_TOKEN env).")
-@click.option("--org-dir", required=True, type=click.Path(file_okay=False), help="Org directory to write dashboards/ into.")
+@click.option("--org-dir", required=True, type=click.Path(file_okay=False), help="Org directory to write dashboards/ and alerts.yaml into.")
 def pull_grafana(url: str, token: str, org_dir: str) -> None:
-    """Fetch every dashboard's JSON model from a live Grafana."""
-    from .grafana import pull_dashboards
+    """Fetch every dashboard's JSON model and the provisioned alert rules."""
+    from .grafana import pull_alert_rules, pull_dashboards
 
     written = pull_dashboards(url, token, org_dir)
     click.echo(f"Wrote {len(written)} dashboard(s) to {org_dir}/dashboards/")
+    try:
+        count = pull_alert_rules(url, token, org_dir)
+        click.echo(f"Wrote {count} alert rule(s) to {org_dir}/alerts.yaml")
+    except Exception as error:  # older Grafana without the provisioning API
+        click.echo(f"Alert-rule pull skipped ({error}) — supply alerts.yaml manually.", err=True)
+
+
+@main.command("pull-pagerduty")
+@click.option("--token", required=True, envvar="PAGERDUTY_TOKEN", help="PagerDuty REST API token (or PAGERDUTY_TOKEN env).")
+@click.option("--org-dir", required=True, type=click.Path(file_okay=False), help="Org directory to write incidents.yaml into.")
+@click.option("--since", default=None, help="ISO8601 lower bound for incident history.")
+def pull_pagerduty(token: str, org_dir: str, since: str | None) -> None:
+    """Fetch incident history from the PagerDuty API."""
+    from .grafana import pull_pagerduty_incidents
+
+    count = pull_pagerduty_incidents(token, org_dir, since=since)
+    click.echo(f"Wrote {count} incident(s) to {org_dir}/incidents.yaml")
 
 
 @main.command("import-incidents")
