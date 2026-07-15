@@ -6,7 +6,19 @@ exports; get a ranked, defensible gap report.
 
 ```bash
 pip install -e .
-gap-auditor --org-dir fixtures/demo-org
+
+# build the org dir from what you actually have…
+gap-auditor pull-grafana --url https://grafana.example.com --token $GRAFANA_TOKEN --org-dir ./acme
+gap-auditor import-incidents --csv pagerduty-export.csv --org-dir ./acme
+
+# …then audit (markdown + HTML for execs + JSON for the next run's baseline)
+gap-auditor audit --org-dir ./acme --out report.md --html report.html --json findings.json
+
+# next quarter: what closed, what's new
+gap-auditor audit --org-dir ./acme --baseline findings.json --out report.md
+
+# or try it immediately with the bundled fixture
+gap-auditor audit --org-dir fixtures/demo-org
 ```
 
 ```
@@ -42,10 +54,15 @@ One directory per org (see `fixtures/demo-org/`):
 | `alerts.yaml` | alert rules (name, service, severity, expr) | rule → service → golden signal |
 | `incidents.yaml` | incident log (id, service, failure_mode, detected_by) | the ground truth coverage is judged against |
 
-Unknown keys are ignored, so raw exports work unmodified. Everything maps to
-four golden signals (latency, errors, saturation, traffic) via keyword
-classification (`models.py`) — deterministic, no LLM, reproducible line by
-line: an audit you can defend in a review meeting.
+Unknown keys are ignored, so raw exports work unmodified — and `pull-grafana`
+/ `import-incidents` build the directory for you from a live Grafana and the
+CSV export you already have. Everything maps to four golden signals (latency,
+errors, saturation, traffic) via keyword classification (`models.py`) —
+deterministic, no LLM, multi-signal per panel, service names canonicalized
+across tools. Every classification cites its matched keyword in the report's
+**Classification Evidence** appendix, an incident whose detection source is
+unknown never produces a detection-gap claim, and `--baseline` diffs audits
+across time (gaps closed / new) so progress is visible between engagements.
 
 ## CI gate
 

@@ -16,4 +16,4 @@ jobs:
       - run: pip install -e .[dev]
       - run: ruff check .
       - run: pytest -q
-      - run: gap-auditor --org-dir fixtures/demo-org --out reports/demo.md
+      - run: gap-auditor audit --org-dir fixtures/demo-org --out reports/demo.md --json reports/demo.json --html reports/demo.html

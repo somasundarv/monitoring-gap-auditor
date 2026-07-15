@@ -20,7 +20,7 @@ from typing import Iterator
 
 import yaml
 
-from .models import AlertRule, Incident, Panel, canonical_service, classify_signals
+from .models import AlertRule, Incident, Panel, basis_of, canonical_service, classify_signals
 
 _JOB_LABEL = re.compile(r'(?:job|service)\s*=~?\s*"([^"$][^"]*)"')
 
@@ -54,6 +54,7 @@ def load_dashboards(root: Path) -> list[Panel]:
                     title=raw.get("title", "untitled"),
                     service=canonical_service(service),
                     signals=classify_signals(f"{raw.get('title', '')} {joined}"),
+                    basis=basis_of(f"{raw.get('title', '')} {joined}"),
                 )
             )
     return panels
@@ -72,6 +73,7 @@ def load_alert_rules(root: Path) -> list[AlertRule]:
             ),
             severity=rule.get("severity", "unknown"),
             signals=classify_signals(f"{rule['name']} {rule.get('expr', '')}"),
+            basis=basis_of(f"{rule['name']} {rule.get('expr', '')}"),
         )
         for rule in data.get("rules", [])
     ]

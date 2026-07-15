@@ -174,3 +174,91 @@ def test_empty_org_dir_is_clean_audit(tmp_path):
     report = render_report("empty", coverage, findings, [])
     assert "No gaps detected" in report
     assert "No incident history supplied" in report
+
+
+def test_unknown_detection_never_claims_detection_gap():
+    incident = Incident(
+        id="INC-8", service="search", failure_mode="error spike",
+        signals=frozenset({"errors"}), detected_by="unknown", summary="",
+    )
+    rules = load_alert_rules(FIXTURE)
+    findings = find_gaps(build_coverage([], rules), [incident], rules)
+
+    assert not any(f.kind == "detection-gap" for f in findings)
+
+
+def test_classification_evidence_appendix_shows_matched_keywords():
+    panels = load_dashboards(FIXTURE)
+    rules = load_alert_rules(FIXTURE)
+    coverage = build_coverage(panels, rules)
+    report = render_report("demo-org", coverage, [], [], panels=panels, rules=rules)
+
+    assert "## Appendix: Classification Evidence" in report
+    assert "latency ← `p99`" in report or "latency ← `duration`" in report
+    assert "alert: CheckoutHighErrorRate" in report
+
+
+def test_baseline_diff_reports_closed_and_new():
+    from gap_auditor.audit import diff_findings, findings_to_dicts
+
+    _, findings, incidents = _audit()
+    baseline = findings_to_dicts(findings)
+    baseline.append({"severity": "medium", "kind": "coverage-gap", "service": "old", "detail": "'errors' gone now"})
+
+    closed, new = diff_findings(findings, baseline)
+    assert len(closed) == 1 and closed[0]["service"] == "old"
+    assert new == []
+
+    coverage, _, _ = _audit()
+    report = render_report("demo-org", coverage, findings, incidents, baseline_diff=(closed, new))
+    assert "## Since last audit" in report
+    assert "1 gap(s) closed, 0 new" in report
+
+
+def test_html_report_renders_tables_and_headings():
+    from gap_auditor.report import render_html
+
+    coverage, findings, incidents = _audit()
+    page = render_html(render_report("demo-org", coverage, findings, incidents), "audit")
+
+    assert page.startswith("<!doctype html>")
+    assert "<h1>Monitoring Gap Audit: demo-org</h1>" in page
+    assert "<table>" in page and "<th>Service</th>" in page
+
+
+def test_csv_importer_maps_loose_columns(tmp_path):
+    from gap_auditor.importers import import_incidents_csv
+
+    csv_file = tmp_path / "pd.csv"
+    csv_file.write_text(
+        "Incident_ID,Impacted_Service,Title,Detection\n"
+        "PD-1,checkout-service,Error spike after deploy,Alert\n"
+        "PD-2,payments-service,Provider timeouts,\n"
+        ",,orphan row without service,\n"
+    )
+    count = import_incidents_csv(csv_file, tmp_path)
+    incidents = load_incidents(tmp_path)
+
+    assert count == 2  # serviceless row skipped
+    assert incidents[0].service == "checkout" and incidents[0].detected_by == "alert"
+    assert incidents[1].detected_by == "unknown"  # honest default, never guessed
+
+
+def test_grafana_pull_writes_dashboard_files(tmp_path, monkeypatch):
+    from gap_auditor import grafana
+
+    payloads = {
+        "/api/search?type=dash-db": [{"uid": "abc", "title": "Checkout"}],
+        "/api/dashboards/uid/abc": {"dashboard": {"title": "Checkout", "panels": []}},
+    }
+
+    def fake_get(base_url, path, token):
+        assert token == "tkn"
+        return payloads[path]
+
+    monkeypatch.setattr(grafana, "_get", fake_get)
+    written = grafana.pull_dashboards("https://g.example.com", "tkn", tmp_path)
+
+    assert written == ["abc.json"]
+    assert (tmp_path / "dashboards" / "abc.json").exists()
+    assert load_dashboards(tmp_path) == []  # empty panels parse cleanly

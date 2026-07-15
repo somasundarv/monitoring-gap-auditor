@@ -30,14 +30,22 @@ _SIGNAL_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
+def explain_signals(expression: str) -> dict[str, str]:
+    """signal -> the keyword that matched. The audit's shown work: every
+    classification in the report can cite exactly why it was made."""
+    lowered = expression.lower()
+    explained: dict[str, str] = {}
+    for signal, keywords in _SIGNAL_KEYWORDS.items():
+        for keyword in keywords:
+            if keyword in lowered:
+                explained[signal] = keyword
+                break
+    return explained
+
+
 def classify_signals(expression: str) -> frozenset[str]:
     """Every golden signal a metric expression/name touches (may be several)."""
-    lowered = expression.lower()
-    return frozenset(
-        signal
-        for signal, keywords in _SIGNAL_KEYWORDS.items()
-        if any(keyword in lowered for keyword in keywords)
-    )
+    return frozenset(explain_signals(expression))
 
 
 def canonical_service(name: str) -> str:
@@ -50,12 +58,20 @@ def canonical_service(name: str) -> str:
     return lowered
 
 
+Basis = tuple[tuple[str, str], ...]  # ((signal, matched keyword), ...) — sorted
+
+
+def basis_of(expression: str) -> Basis:
+    return tuple(sorted(explain_signals(expression).items()))
+
+
 @dataclass(frozen=True)
 class Panel:
     dashboard: str
     title: str
     service: str  # canonical
     signals: frozenset[str]  # classified from the panel's metric expressions
+    basis: Basis = ()  # why: (signal, keyword) pairs for the evidence appendix
 
 
 @dataclass(frozen=True)
@@ -64,6 +80,7 @@ class AlertRule:
     service: str  # canonical
     severity: str
     signals: frozenset[str]  # classified from the rule's expression
+    basis: Basis = ()
 
 
 @dataclass(frozen=True)

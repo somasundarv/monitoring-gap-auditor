@@ -21,6 +21,11 @@ from .models import SIGNALS, AlertRule, Incident, Panel
 
 _SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
+# detected_by values that mean "a human noticed before the pager did".
+# Anything else that isn't "alert" (e.g. "unknown" from an importer) is
+# insufficient evidence for a detection-gap claim — the audit must not guess.
+_HUMAN_DETECTION = {"customer", "engineer", "support", "manual", "user"}
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -81,7 +86,7 @@ def find_gaps(
                     ),
                 )
             )
-        elif incident.detected_by != "alert":
+        elif incident.detected_by in _HUMAN_DETECTION:
             unalerted = incident.signals - coverage.alerted.get(incident.service, set())
             findings.append(
                 Finding(
@@ -124,3 +129,25 @@ def find_gaps(
     # Deduplicate (several incidents can produce the identical critical finding).
     unique = list(dict.fromkeys(findings))
     return sorted(unique, key=lambda f: (_SEVERITY_ORDER[f.severity], f.service, f.kind))
+
+
+def findings_to_dicts(findings: list[Finding]) -> list[dict]:
+    return [
+        {"severity": f.severity, "kind": f.kind, "service": f.service, "detail": f.detail}
+        for f in findings
+    ]
+
+
+def diff_findings(
+    current: list[Finding], baseline: list[dict]
+) -> tuple[list[dict], list[Finding]]:
+    """(closed, new) between this audit and a previous run's JSON findings.
+
+    Identity is (kind, service, detail): detail carries the signal/incident, so
+    the same gap matches across runs while a genuinely different one doesn't.
+    """
+    current_keys = {(f.kind, f.service, f.detail) for f in current}
+    baseline_keys = {(f["kind"], f["service"], f["detail"]) for f in baseline}
+    closed = [f for f in baseline if (f["kind"], f["service"], f["detail"]) not in current_keys]
+    new = [f for f in current if (f.kind, f.service, f.detail) not in baseline_keys]
+    return closed, new
