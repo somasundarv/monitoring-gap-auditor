@@ -84,6 +84,28 @@ def test_report_contains_all_sections_and_matrix():
     assert "customer ⚠️" in report
 
 
+def test_pipe_characters_in_free_text_escaped(tmp_path):
+    from gap_auditor.models import Incident
+
+    incident = Incident(
+        id="INC-9",
+        service="svc",
+        failure_mode="queue backlog | index lag",
+        signal=None,
+        detected_by="customer",
+        summary="",
+    )
+    (tmp_path / "dashboards").mkdir()
+    coverage = build_coverage([], [])
+    findings = find_gaps(coverage, [incident], [])
+    report = render_report("pipes", coverage, findings, [incident])
+
+    assert "queue backlog \\| index lag" in report
+    # every table row still has a consistent column count (escaped pipes excluded)
+    rows = [line for line in report.splitlines() if line.startswith("| INC-9")]
+    assert rows and all(row.replace("\\|", "").count("|") == 5 for row in rows)
+
+
 def test_empty_org_dir_is_clean_audit(tmp_path):
     (tmp_path / "dashboards").mkdir()
     coverage = build_coverage(load_dashboards(tmp_path), load_alert_rules(tmp_path))

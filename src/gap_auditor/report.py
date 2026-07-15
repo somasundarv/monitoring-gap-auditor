@@ -10,6 +10,11 @@ from .models import SIGNALS, Incident
 _SEVERITY_MARK = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "⚪"}
 
 
+def _cell(text: str) -> str:
+    """Escape pipes so free text can't break the markdown table."""
+    return text.replace("|", "\\|")
+
+
 def render_report(
     org: str, coverage: Coverage, findings: list[Finding], incidents: list[Incident]
 ) -> str:
@@ -29,7 +34,7 @@ def render_report(
         for index, finding in enumerate(findings, 1):
             parts.append(
                 f"| {index} | {_SEVERITY_MARK[finding.severity]} {finding.severity} "
-                f"| {finding.service} | {finding.kind} | {finding.detail} |"
+                f"| {_cell(finding.service)} | {finding.kind} | {_cell(finding.detail)} |"
             )
     else:
         parts.append("No gaps detected against the supplied evidence.")
@@ -48,7 +53,7 @@ def render_report(
         for incident in incidents:
             mark = "" if incident.detected_by == "alert" else " ⚠️"
             parts.append(
-                f"| {incident.id} | {incident.service} | {incident.failure_mode} "
+                f"| {_cell(incident.id)} | {_cell(incident.service)} | {_cell(incident.failure_mode)} "
                 f"| {incident.detected_by}{mark} |"
             )
     else:
