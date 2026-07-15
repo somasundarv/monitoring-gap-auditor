@@ -1,0 +1,24 @@
+[project]
+name = "monitoring-gap-auditor"
+version = "0.1.0"
+description = "Audit Grafana dashboards and alert rules against real incident history: find the failure modes nobody is paged for."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "pyyaml>=6.0",
+    "click>=8.1",
+]
+
+[project.scripts]
+gap-auditor = "gap_auditor.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "ruff>=0.4"]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

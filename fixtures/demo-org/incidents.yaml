@@ -1,0 +1,16 @@
+incidents:
+  - id: INC-101
+    service: checkout-service
+    failure_mode: "5xx error spike after bad deploy"
+    detected_by: alert
+    summary: "Timeout misconfiguration; caught by CheckoutHighErrorRate in 7 minutes."
+  - id: INC-102
+    service: payments-service
+    failure_mode: "provider timeout cascade"
+    detected_by: customer
+    summary: "Payments failing for 40 minutes; first signal was a support ticket."
+  - id: INC-103
+    service: search-service
+    failure_mode: "index lag from queue backlog"
+    detected_by: engineer
+    summary: "Stale results noticed manually; queue alert threshold was 10x too high."

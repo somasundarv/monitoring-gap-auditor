@@ -1,0 +1,10 @@
+{
+  "title": "Payments Service",
+  "tags": ["payments-service"],
+  "panels": [
+    {
+      "title": "provider call duration",
+      "targets": [{"expr": "payment_provider_call_duration_seconds{job=\"payments-service\"}"}]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+rules:
+  - name: CheckoutHighErrorRate
+    service: checkout-service
+    severity: critical
+    expr: rate(http_requests_total{job="checkout-service", code=~"5.."}[5m]) > 0.05
+  - name: SearchQueueBacklog
+    service: search-service
+    severity: warning
+    expr: search_indexing_queue_depth{job="search-service"} > 10000
