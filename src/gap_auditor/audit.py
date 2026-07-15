@@ -56,11 +56,9 @@ class Coverage:
 def build_coverage(panels: list[Panel], rules: list[AlertRule]) -> Coverage:
     coverage = Coverage()
     for panel in panels:
-        if panel.signal:
-            coverage.dashboarded.setdefault(panel.service, set()).add(panel.signal)
+        coverage.dashboarded.setdefault(panel.service, set()).update(panel.signals)
     for rule in rules:
-        if rule.signal:
-            coverage.alerted.setdefault(rule.service, set()).add(rule.signal)
+        coverage.alerted.setdefault(rule.service, set()).update(rule.signals)
     return coverage
 
 
@@ -84,6 +82,7 @@ def find_gaps(
                 )
             )
         elif incident.detected_by != "alert":
+            unalerted = incident.signals - coverage.alerted.get(incident.service, set())
             findings.append(
                 Finding(
                     severity="high",
@@ -92,9 +91,8 @@ def find_gaps(
                     detail=(
                         f"{incident.id} was detected by {incident.detected_by}, not an alert"
                         + (
-                            f"; no rule covers the '{incident.signal}' signal it manifested on."
-                            if incident.signal
-                            and incident.signal not in coverage.alerted.get(incident.service, set())
+                            f"; no rule covers the {', '.join(sorted(unalerted))} signal(s) it manifested on."
+                            if unalerted
                             else ", despite alert rules existing for this service — check thresholds."
                         )
                     ),

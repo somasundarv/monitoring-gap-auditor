@@ -2,6 +2,17 @@
 
 Grafana JSON, alert-rule exports, and incident logs all normalize into these
 four shapes, so the audit logic never touches vendor formats.
+
+Two normalization rules matter for real exports:
+
+- A panel or rule can cover *several* golden signals (an overview panel mixing
+  error rate and latency is the norm, not the exception), so classification
+  returns a set — one-signal-per-panel undercounts coverage and produces false
+  gap findings.
+- Service names drift across tools ("checkout", "checkout-service",
+  "Checkout_Service"), so every service passes through `canonical_service`
+  before comparison — otherwise history and monitoring never line up and the
+  audit reports false criticals.
 """
 
 from __future__ import annotations
@@ -12,43 +23,54 @@ from dataclasses import dataclass
 SIGNALS: tuple[str, ...] = ("latency", "errors", "saturation", "traffic")
 
 _SIGNAL_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "latency": ("latency", "duration", "p50", "p95", "p99", "response_time"),
+    "latency": ("latency", "duration", "p50", "p95", "p99", "response_time", "slow"),
     "errors": ("error", "5xx", "5..", "failed", "failure", "exception", "timeout"),
-    "saturation": ("cpu", "memory", "disk", "saturation", "queue", "backlog", "connections", "utilization"),
+    "saturation": ("cpu", "memory", "disk", "saturation", "queue", "backlog", "connections", "utilization", "lag"),
     "traffic": ("rps", "qps", "requests_total", "throughput", "rate(http", "traffic"),
 }
 
 
-def classify_signal(expression: str) -> str | None:
-    """Map a metric expression/name to a golden signal (first keyword match)."""
+def classify_signals(expression: str) -> frozenset[str]:
+    """Every golden signal a metric expression/name touches (may be several)."""
     lowered = expression.lower()
-    for signal, keywords in _SIGNAL_KEYWORDS.items():
-        if any(keyword in lowered for keyword in keywords):
-            return signal
-    return None
+    return frozenset(
+        signal
+        for signal, keywords in _SIGNAL_KEYWORDS.items()
+        if any(keyword in lowered for keyword in keywords)
+    )
+
+
+def canonical_service(name: str) -> str:
+    """Collapse cross-tool naming drift onto one comparable key."""
+    lowered = name.strip().lower().replace("_", "-").replace(" ", "-")
+    for suffix in ("-service", "-svc"):
+        if lowered.endswith(suffix):
+            lowered = lowered[: -len(suffix)]
+            break
+    return lowered
 
 
 @dataclass(frozen=True)
 class Panel:
     dashboard: str
     title: str
-    service: str
-    signal: str | None  # classified from the panel's metric expressions
+    service: str  # canonical
+    signals: frozenset[str]  # classified from the panel's metric expressions
 
 
 @dataclass(frozen=True)
 class AlertRule:
     name: str
-    service: str
+    service: str  # canonical
     severity: str
-    signal: str | None  # classified from the rule's expression
+    signals: frozenset[str]  # classified from the rule's expression
 
 
 @dataclass(frozen=True)
 class Incident:
     id: str
-    service: str
+    service: str  # canonical
     failure_mode: str  # free text, e.g. "provider timeout cascade"
-    signal: str | None  # classified from the failure mode
+    signals: frozenset[str]  # classified from the failure mode
     detected_by: str  # "alert" | "customer" | "engineer" | ...
     summary: str
