@@ -24,10 +24,10 @@ gap-auditor audit --org-dir fixtures/demo-org
 
 ```
 | # | Sev         | Service          | Kind                         | Detail                                   |
-| 1 | 🔴 critical | payments-service | unmonitored-incident-service | INC-102 hit this service, zero alert rules… |
-| 2 | 🟠 high     | search-service   | detection-gap                | INC-103 detected by engineer, not an alert… |
-| 3 | 🟡 medium   | checkout-service | coverage-gap                 | 'latency' dashboarded but never alerts…     |
-| 6 | ⚪ low      | search-service   | triage-blindspot             | 'saturation' pages but has no dashboard…    |
+| 1 | 🔴 critical | payments | unmonitored-incident-service | INC-102 (provider timeout cascade) hit this service, which has zero alert rules… |
+| 2 | 🟠 high     | search   | detection-gap                | INC-103 was detected by engineer, not an alert, despite alert rules existing…    |
+| 3 | 🟡 medium   | checkout | coverage-gap                 | 'latency' is dashboarded but has no alert — watched, never paged.                |
+| 5 | ⚪ low      | search   | triage-blindspot             | 'saturation' pages but has no dashboard — responders land nowhere.               |
 ```
 
 ## Why incident history
